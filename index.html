@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Foo-sball: Hyper-Deflation</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root { --fuse-mint: #B4F9BA; --dark: #000; --panel: rgba(255, 255, 255, 0.05); }
+        body, html { margin: 0; padding: 0; height: 100%; background: var(--dark); color: #fff; font-family: 'Inter', sans-serif; overflow: hidden; }
+        
+        /* The Pitch */
+        #pitch {
+            position: relative;
+            width: 100vw;
+            height: 65vh;
+            background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+            border-bottom: 2px solid var(--fuse-mint);
+            overflow: hidden;
+        }
+        
+        #multiplier-overlay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 14px;
+            font-weight: 900;
+            color: var(--fuse-mint);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            opacity: 0.6;
+        }
+
+        /* The Striker (Foosball Rod) */
+        .rod {
+            position: absolute;
+            width: 90px;
+            height: 14px;
+            background: linear-gradient(90deg, #333, var(--fuse-mint), #333);
+            border-radius: 7px;
+            box-shadow: 0 0 20px rgba(180, 249, 186, 0.4);
+            touch-action: none;
+            z-index: 10;
+        }
+
+        /* The Foo Token Ball */
+        #foo-token {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 30px #fff;
+            z-index: 5;
+            transition: box-shadow 0.3s;
+        }
+
+        #foo-token img { width: 100%; height: 100%; border-radius: 50%; }
+
+        /* UI Dashboard */
+        #dashboard {
+            height: 35vh;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background: linear-gradient(0deg, #000 0%, #0a0a0a 100%);
+        }
+
+        .stat-group { text-align: center; }
+        .score-val { font-size: 50px; font-weight: 900; color: var(--fuse-mint); line-height: 1; }
+        .label { font-size: 10px; color: #666; letter-spacing: 3px; margin-top: 10px; }
+
+        .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px; }
+        .nav-item {
+            background: var(--panel);
+            border: 1px solid rgba(180, 249, 186, 0.2);
+            color: #fff;
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+            text-decoration: none;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .nav-item:active { background: var(--fuse-mint); color: #000; }
+    </style>
+</head>
+<body>
+
+    <div id="pitch">
+        <div id="multiplier-overlay">Speed: <span id="speed-mult">1.0</span>x</div>
+        <div id="player-rod" class="rod" style="bottom: 40px; left: 50%; transform: translateX(-50%);"></div>
+        <div id="foo-token">
+            <img src="https://explorer.fuse.io/assets/configs/network_icon.png" alt="FOO">
+        </div>
+    </div>
+
+    <div id="dashboard">
+        <div class="stat-group">
+            <div id="burn-count" class="score-val">0</div>
+            <div class="label">CIRCULATING $FOO BURNED</div>
+        </div>
+
+        <div class="nav-grid">
+            <a href="#" class="nav-item" onclick="tg.openLink('https://onlyfoo.fans')">OnlyFoo.fans</a>
+            <a href="#" class="nav-item" onclick="tg.openLink('https://explorer.fuse.io/token/0x74616164eB1892ceC5fa553D45b3e5D6dF7BC7b9')">Fuse Explorer</a>
+        </div>
+        
+        <div style="text-align: center; font-size: 9px; color: #444; letter-spacing: 1px;">
+            DIGNIFYING THE FUSE BLOCKCHAIN ECOSYSTEM
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.ready();
+
+        const ball = document.getElementById('foo-token');
+        const rod = document.getElementById('player-rod');
+        const pitch = document.getElementById('pitch');
+        const burnDisplay = document.getElementById('burn-count');
+        const speedDisplay = document.getElementById('speed-mult');
+
+        let score = 0;
+        let multiplier = 1.0;
+        let bX = 50, bY = 50;
+        let vX = 3, vY = 3;
+        let rodX = pitch.clientWidth / 2 - 45;
+
+        // Rod Control
+        pitch.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            rodX = touch.clientX - 45;
+            if (rodX < 0) rodX = 0;
+            if (rodX > pitch.clientWidth - 90) rodX = pitch.clientWidth - 90;
+            rod.style.left = rodX + 'px';
+        });
+
+        function gameLoop() {
+            bX += vX * multiplier;
+            bY += vY * multiplier;
+
+            // Boundary Physics
+            if (bX <= 0 || bX >= pitch.clientWidth - 50) vX *= -1;
+            if (bY <= 0) vY *= -1;
+
+            // Rod Collision
+            const rRect = rod.getBoundingClientRect();
+            const bRect = ball.getBoundingClientRect();
+
+            if (bRect.bottom >= rRect.top && bRect.right >= rRect.left && bRect.left <= rRect.right && bRect.top <= rRect.bottom) {
+                vY *= -1.05; // Slightly increase vertical speed on hit
+                bY = rRect.top - 51;
+                tg.HapticFeedback.impactOccurred('rigid');
+            }
+
+            // Scored / Burned
+            if (bY > pitch.clientHeight) {
+                score++;
+                multiplier += 0.05; // The Deflation Multiplier
+                burnDisplay.innerText = score;
+                speedDisplay.innerText = multiplier.toFixed(1);
+                
+                // Reset Ball
+                bX = pitch.clientWidth / 2;
+                bY = 20;
+                vY = 3; 
+                
+                tg.HapticFeedback.notificationOccurred('success');
+                ball.style.boxShadow = `0 0 ${20 + (multiplier * 10)}px #fff`;
+            }
+
+            ball.style.left = bX + 'px';
+            ball.style.top = bY + 'px';
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
